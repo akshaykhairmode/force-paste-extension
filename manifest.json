@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Force Paste (Local)",
+  "version": "1.0.0",
+  "description": "Forces paste to work on fields that block pasting, with zero network access.",
+  "permissions": ["storage"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Force Paste"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ]
+}
