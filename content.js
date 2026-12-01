@@ -124,18 +124,6 @@
   }
 
   function insertIntoContentEditable(el, text) {
-    el.focus();
-
-    // Prefer execCommand('insertText') to preserve undo history and editor state
-    let inserted = false;
-    try {
-      inserted = document.execCommand('insertText', false, text);
-    } catch (_) {
-      inserted = false;
-    }
-
-    if (inserted) return;
-
     const sel = window.getSelection();
     if (!sel || sel.rangeCount === 0) {
       el.textContent = (el.textContent || '') + text;
@@ -160,6 +148,27 @@
     );
   }
 
+  function forceInsertText(target, text) {
+    target.focus();
+
+    // Try execCommand('insertText') first so the browser fires native beforeinput/input
+    // events and preserves undo history (works for input, textarea, and contenteditable).
+    let inserted = false;
+    try {
+      inserted = document.execCommand('insertText', false, text);
+    } catch (_) {
+      inserted = false;
+    }
+
+    if (inserted) return;
+
+    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+      insertIntoInputOrTextarea(target, text);
+    } else if (target instanceof HTMLElement && target.isContentEditable) {
+      insertIntoContentEditable(target, text);
+    }
+  }
+
   // Capture-phase keydown: stop page scripts from blocking Ctrl+V / Cmd+V / Shift+Insert
   window.addEventListener(
     'keydown',
@@ -172,7 +181,8 @@
     true
   );
 
-  // Capture-phase paste: intercept before page listeners and insert clipboard text directly
+  // Capture-phase paste: let the page handle paste normally if it allows it;
+  // only force-insert if a page listener called preventDefault().
   window.addEventListener(
     'paste',
     (e) => {
@@ -183,14 +193,11 @@
       const text = e.clipboardData?.getData('text/plain');
       if (typeof text !== 'string' || text.length === 0) return;
 
-      e.preventDefault();
-      e.stopImmediatePropagation();
-
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
-        insertIntoInputOrTextarea(target, text);
-      } else if (target instanceof HTMLElement && target.isContentEditable) {
-        insertIntoContentEditable(target, text);
-      }
+      setTimeout(() => {
+        if (e.defaultPrevented) {
+          forceInsertText(target, text);
+        }
+      }, 0);
     },
     true
   );
